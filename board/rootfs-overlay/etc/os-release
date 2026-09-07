@@ -1,0 +1,6 @@
+NAME="Veytrix OS"
+VERSION="0.1"
+ID=veytrix
+ID_LIKE=buildroot
+PRETTY_NAME="Veytrix OS 0.1"
+HOME_URL="https://veytrix.local"

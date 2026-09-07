@@ -1,0 +1,14 @@
+#!/bin/sh
+
+echo "================================"
+echo "        VEYTRIX SYSTEM"
+echo "================================"
+echo
+echo "OS       : Veytrix OS 0.3"
+echo "Kernel   : $(uname -r)"
+echo "Arch     : $(uname -m)"
+echo "CPU      : $(awk -F: '/model name/ {gsub(/^ /,"",$2); print $2; exit}' /proc/cpuinfo)"
+echo "Memory   : $(awk '/MemTotal/ {printf "%.0f MB", $2/1024}' /proc/meminfo)"
+echo "Uptime   : $(awk '{printf "%.0f seconds", $1}' /proc/uptime)"
+echo
+echo "================================"

@@ -1,0 +1,13 @@
+#!/bin/sh
+
+echo "================================"
+echo "        VEYTRIX OS 0.2"
+echo "================================"
+echo
+echo "Linux-based operating system"
+echo "Built for what is next."
+echo
+echo "Kernel : $(uname -r)"
+echo "Arch   : $(uname -m)"
+echo
+

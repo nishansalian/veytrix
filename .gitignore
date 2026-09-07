@@ -1,0 +1,5 @@
+output/
+buildroot/
+*.o
+*.img
+*.iso

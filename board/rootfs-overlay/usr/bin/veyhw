@@ -1,0 +1,38 @@
+#!/bin/sh
+
+echo "================================"
+echo "       VEYTRIX HARDWARE"
+echo "================================"
+echo
+
+echo "[ CPU ]"
+awk -F: '/model name/ {
+    gsub(/^ /,"",$2)
+    print $2
+    exit
+}' /proc/cpuinfo
+
+echo
+echo "[ MEMORY ]"
+awk '/MemTotal/ {
+    printf "Total RAM : %.0f MB\n", $2/1024
+}' /proc/meminfo
+
+echo
+echo "[ NETWORK ]"
+ls /sys/class/net
+
+echo
+echo "[ BLOCK DEVICES ]"
+ls /sys/class/block
+
+echo
+echo "[ PCI DEVICES ]"
+if [ -d /sys/bus/pci/devices ]; then
+    ls /sys/bus/pci/devices
+else
+    echo "No PCI bus detected"
+fi
+
+echo
+echo "================================"
