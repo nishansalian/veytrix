@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Veytrix
+Description=Minimal premium boot splash for Veytrix OS with Apple-style progress bar
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/veytrix
+ScriptFile=/usr/share/plymouth/themes/veytrix/veytrix.script
