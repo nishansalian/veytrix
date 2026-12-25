@@ -1,10 +1,16 @@
 #!/bin/sh
 
+OS_NAME="Veytrix OS"
+if [ -r /etc/os-release ]; then
+    . /etc/os-release
+    [ -n "$PRETTY_NAME" ] && OS_NAME="$PRETTY_NAME"
+fi
+
 echo "================================"
 echo "        VEYTRIX SYSTEM"
 echo "================================"
 echo
-echo "OS       : Veytrix OS 0.3"
+echo "OS       : $OS_NAME"
 echo "Kernel   : $(uname -r)"
 echo "Arch     : $(uname -m)"
 echo "CPU      : $(awk -F: '/model name/ {gsub(/^ /,"",$2); print $2; exit}' /proc/cpuinfo)"
