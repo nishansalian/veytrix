@@ -1,7 +1,13 @@
 #!/bin/sh
 
+OS_NAME="Veytrix OS"
+if [ -r /etc/os-release ]; then
+    . /etc/os-release
+    [ -n "$PRETTY_NAME" ] && OS_NAME="$PRETTY_NAME"
+fi
+
 echo "================================"
-echo "        VEYTRIX OS 0.2"
+echo "        $OS_NAME"
 echo "================================"
 echo
 echo "Linux-based operating system"
