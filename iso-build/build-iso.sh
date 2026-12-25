@@ -73,7 +73,9 @@ apt-get install -y --no-install-recommends \
     locales \
     ca-certificates \
     curl \
-    nano
+    nano \
+    plymouth \
+    plymouth-themes
 
 # Create live user: veytrix / veytrix (auto-login via GDM)
 useradd -m -s /bin/bash -G sudo veytrix
@@ -103,6 +105,44 @@ chmod +x "$CHROOT_DIR/usr/bin/veyhw" "$CHROOT_DIR/usr/bin/veyinfo" "$CHROOT_DIR/
 # Compile native C utilities directly into the target rootfs
 gcc -Wall -Wextra -O2 -o "$CHROOT_DIR/usr/bin/veycore" "$REPO_ROOT/board/src/veycore.c"
 gcc -Wall -Wextra -O2 -o "$CHROOT_DIR/usr/bin/veytop" "$REPO_ROOT/board/veytrix/src/veytop.c"
+
+# Install custom Plymouth boot animation if present
+if [ -d "$REPO_ROOT/iso-build/plymouth/veytrix" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/plymouth/themes/veytrix"
+    cp -a "$REPO_ROOT/iso-build/plymouth/veytrix/." "$CHROOT_DIR/usr/share/plymouth/themes/veytrix/"
+    chroot "$CHROOT_DIR" plymouth-set-default-theme -R veytrix || true
+fi
+
+# Replace GDM login screen logo with Veytrix logo if present
+if [ -f "$REPO_ROOT/iso-build/assets/veytrix-logo.png" ]; then
+    mkdir -p "$CHROOT_DIR/usr/share/pixmaps/veytrix"
+    cp -f "$REPO_ROOT/iso-build/assets/veytrix-logo.png" "$CHROOT_DIR/usr/share/pixmaps/veytrix/veytrix-logo.png"
+
+    # Override Debian's vendor-logos image directly (used by GDM & desktop-base)
+    if [ -d "$CHROOT_DIR/usr/share/images/vendor-logos" ]; then
+        for f in "$CHROOT_DIR"/usr/share/images/vendor-logos/logo*.png; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            ln -sf /usr/share/pixmaps/veytrix/veytrix-logo.png "$f"
+        done
+    fi
+
+    # Update /etc/gdm3/greeter.dconf-defaults if present
+    if [ -f "$CHROOT_DIR/etc/gdm3/greeter.dconf-defaults" ]; then
+        sed -i "s|^logo=.*|logo='/usr/share/pixmaps/veytrix/veytrix-logo.png'|g" "$CHROOT_DIR/etc/gdm3/greeter.dconf-defaults"
+    fi
+
+    mkdir -p "$CHROOT_DIR/etc/dconf/profile" "$CHROOT_DIR/etc/dconf/db/gdm.d"
+    cat > "$CHROOT_DIR/etc/dconf/profile/gdm" <<'DCONF_PROFILE'
+user-db:user
+system-db:gdm
+file-db:/usr/share/gdm/greeter-dconf-defaults
+DCONF_PROFILE
+    cat > "$CHROOT_DIR/etc/dconf/db/gdm.d/01-veytrix-logo" <<'DCONF_LOGO'
+[org/gnome/login-screen]
+logo='/usr/share/pixmaps/veytrix/veytrix-logo.png'
+DCONF_LOGO
+    chroot "$CHROOT_DIR" dconf update || true
+fi
 
 cleanup
 trap - EXIT
