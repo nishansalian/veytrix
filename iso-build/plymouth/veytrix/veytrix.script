@@ -1,0 +1,149 @@
+# Veytrix OS - Minimal & Premium Plymouth Boot Theme
+# Apple-inspired center-out bar reveal + smooth capsule loading bar
+
+# Pure AMOLED black background (#000000)
+Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
+Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
+
+screen_w = Window.GetWidth();
+screen_h = Window.GetHeight();
+cx = screen_w / 2;
+cy = screen_h / 2 - 28;
+
+# Load logo layers
+bar1_img = Image("bar1.png");
+bar2_img = Image("bar2.png");
+bar3_img = Image("bar3.png");
+bar4_img = Image("bar4.png");
+wm_img   = Image("wordmark.png");
+
+track_img = Image("progress_track.png");
+fill_img  = Image("progress_fill.png");
+
+# Exact relative horizontal offsets from emblem center
+dx1 = -39.18;
+dx2 = -13.14;
+dx3 =  13.21;
+dx4 =  39.26;
+
+# Vertical positions
+wm_base_y   = cy + 80.49 - wm_img.GetHeight() / 2;
+prog_base_y = cy + 113.99 - track_img.GetHeight() / 2;
+prog_base_x = cx - track_img.GetWidth() / 2;
+
+# Create sprites
+bar1 = Sprite(bar1_img);
+bar2 = Sprite(bar2_img);
+bar3 = Sprite(bar3_img);
+bar4 = Sprite(bar4_img);
+wm   = Sprite(wm_img);
+track = Sprite(track_img);
+fill  = Sprite(fill_img);
+
+# Initial positions & hidden state
+bar1.SetZ(10); bar1.SetOpacity(0);
+bar2.SetZ(10); bar2.SetOpacity(0);
+bar3.SetZ(10); bar3.SetOpacity(0);
+bar4.SetZ(10); bar4.SetOpacity(0);
+wm.SetZ(10);   wm.SetOpacity(0);
+
+track.SetPosition(prog_base_x, prog_base_y, 10);
+track.SetOpacity(0);
+
+fill.SetPosition(prog_base_x, prog_base_y, 11);
+fill.SetOpacity(0);
+
+# Helper: cubic ease-out for silky Apple-like motion
+fun ease_out_cubic(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    inv = 1 - t;
+    return 1 - inv * inv * inv;
+}
+
+# Helper: clamp 0..1
+fun clamp01(v) {
+    if (v < 0) return 0;
+    if (v > 1) return 1;
+    return v;
+}
+
+# Animation state
+time = 0.0;
+dt = 0.02; # ~50 fps
+
+target_progress = 0.08;
+display_progress = 0.0;
+
+fun set_bar(sprite, img, dx, t_norm, start_dy) {
+    e = ease_out_cubic(clamp01(t_norm));
+    x = cx + dx - img.GetWidth() / 2;
+    y = cy - img.GetHeight() / 2 + start_dy * (1 - e);
+    sprite.SetPosition(x, y, 10);
+    sprite.SetOpacity(e);
+}
+
+fun refresh_callback() {
+    time += dt;
+
+    # 1. Center-out staggered bar entrance (minimal & premium)
+    # Inner bars glide gently upward first
+    t_inner = (time - 0.08) / 0.72;
+    set_bar(bar2, bar2_img, dx2, t_inner, 18);
+    set_bar(bar3, bar3_img, dx3, t_inner, 18);
+
+    # Outer bars follow slightly after
+    t_outer = (time - 0.24) / 0.72;
+    set_bar(bar1, bar1_img, dx1, t_outer, 14);
+    set_bar(bar4, bar4_img, dx4, t_outer, 14);
+
+    # 2. Subtle wordmark fade + lift
+    t_wm = ease_out_cubic(clamp01((time - 0.58) / 0.68));
+    wm.SetPosition(cx - wm_img.GetWidth() / 2, wm_base_y + 8 * (1 - t_wm), 10);
+    wm.SetOpacity(t_wm);
+
+    # 3. Apple-style thin capsule loading bar fade-in
+    t_prog = ease_out_cubic(clamp01((time - 0.85) / 0.55));
+    track.SetOpacity(t_prog);
+    fill.SetOpacity(t_prog);
+
+    # Subtle ambient breathing on the emblem after intro completes
+    if (time > 1.5) {
+        breath = 0.94 + 0.06 * Math.Sin((time - 1.5) * 2.2);
+        bar1.SetOpacity(breath);
+        bar2.SetOpacity(breath);
+        bar3.SetOpacity(breath);
+        bar4.SetOpacity(breath);
+    }
+
+    # Smooth progress easing (never jumps)
+    if (target_progress < 0.12 && time > 1.2) {
+        target_progress = 0.12;
+    }
+    diff = target_progress - display_progress;
+    display_progress += diff * 0.08;
+    if (display_progress < 0.03) display_progress = 0.03;
+    if (display_progress > 1.0) display_progress = 1.0;
+
+    fw = Math.Int(track_img.GetWidth() * display_progress);
+    if (fw < 4) fw = 4;
+    fill_crop = fill_img.Scale(fw, track_img.GetHeight());
+    fill.SetImage(fill_crop);
+    fill.SetPosition(prog_base_x, prog_base_y, 11);
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+# Boot progress callback from systemd/Plymouth
+fun boot_progress_callback(duration, progress) {
+    if (progress > target_progress) {
+        target_progress = clamp01(progress);
+    }
+}
+Plymouth.SetBootProgressFunction(boot_progress_callback);
+
+# Clean shutdown/reboot support (no jarring flash)
+fun quit_callback() {
+    display_progress = 1.0;
+}
+Plymouth.SetQuitFunction(quit_callback);
