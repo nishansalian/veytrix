@@ -5,47 +5,49 @@
 #include <string.h>
 #include <unistd.h>
 
-static unsigned long long read_cpu_total(void)
+static int read_cpu_times(unsigned long long *total, unsigned long long *idle_all)
 {
     FILE *file = fopen("/proc/stat", "r");
     unsigned long long user, nice, system, idle, iowait;
     unsigned long long irq, softirq, steal;
 
     if (!file)
-        return 0;
+        return -1;
 
     if (fscanf(file, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
                &user, &nice, &system, &idle,
                &iowait, &irq, &softirq, &steal) != 8) {
         fclose(file);
-        return 0;
+        return -1;
     }
 
     fclose(file);
 
-    return user + nice + system + idle +
-           iowait + irq + softirq + steal;
+    *idle_all = idle + iowait;
+    *total = user + nice + system + idle + iowait + irq + softirq + steal;
+    return 0;
 }
 
-static unsigned long long read_cpu_idle(void)
+static char read_proc_state(const char *pid)
 {
-    FILE *file = fopen("/proc/stat", "r");
-    unsigned long long user, nice, system, idle, iowait;
-    unsigned long long irq, softirq, steal;
+    char path[256];
+    char buf[512];
+    FILE *file;
+    char state = '?';
 
+    snprintf(path, sizeof(path), "/proc/%s/stat", pid);
+    file = fopen(path, "r");
     if (!file)
-        return 0;
+        return state;
 
-    if (fscanf(file, "cpu %llu %llu %llu %llu %llu %llu %llu %llu",
-               &user, &nice, &system, &idle,
-               &iowait, &irq, &softirq, &steal) != 8) {
-        fclose(file);
-        return 0;
+    if (fgets(buf, sizeof(buf), file)) {
+        char *rparen = strrchr(buf, ')');
+        if (rparen && rparen[1] == ' ' && rparen[2] != '\0')
+            state = rparen[2];
     }
 
     fclose(file);
-
-    return idle + iowait;
+    return state;
 }
 
 static void read_memory(void)
@@ -85,28 +87,18 @@ int main(void)
     struct dirent *entry;
     int count = 0;
 
-    unsigned long long cpu1;
-    unsigned long long idle1;
-    unsigned long long cpu2;
-    unsigned long long idle2;
-
-    cpu1 = read_cpu_total();
-    idle1 = read_cpu_idle();
-
-    sleep(1);
-
-    cpu2 = read_cpu_total();
-    idle2 = read_cpu_idle();
-
+    unsigned long long cpu1 = 0, idle1 = 0;
+    unsigned long long cpu2 = 0, idle2 = 0;
     double cpu_usage = 0.0;
 
-    unsigned long long total_delta = cpu2 - cpu1;
-    unsigned long long idle_delta = idle2 - idle1;
-
-    if (total_delta > 0)
-        cpu_usage = 100.0 *
-                    (1.0 - ((double)idle_delta /
-                            (double)total_delta));
+    if (read_cpu_times(&cpu1, &idle1) == 0) {
+        sleep(1);
+        if (read_cpu_times(&cpu2, &idle2) == 0 && cpu2 > cpu1) {
+            unsigned long long total_delta = cpu2 - cpu1;
+            unsigned long long idle_delta = idle2 >= idle1 ? (idle2 - idle1) : 0;
+            cpu_usage = 100.0 * (1.0 - ((double)idle_delta / (double)total_delta));
+        }
+    }
 
     printf("\033[2J\033[H");
 
@@ -147,9 +139,12 @@ int main(void)
 
             command[strcspn(command, "\n")] = '\0';
 
+            char state = read_proc_state(entry->d_name);
+            char state_str[2] = { state, '\0' };
+
             printf("%-8s %-8s %s\n",
                    entry->d_name,
-                   "RUN",
+                   state_str,
                    command);
 
             count++;
