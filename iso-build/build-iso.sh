@@ -90,6 +90,7 @@ apt-get install -y --no-install-recommends \
     dconf-cli \
     libgl1-mesa-dri \
     mesa-vulkan-drivers \
+    mesa-utils \
     va-driver-all \
     xserver-xorg \
     xserver-xorg-video-all \
@@ -101,18 +102,25 @@ apt-get install -y --no-install-recommends \
     bluez \
     alsa-utils \
     power-profiles-daemon \
+    zram-tools \
+    flatpak \
+    gnome-software \
+    gnome-software-plugin-flatpak \
+    calamares \
+    calamares-settings-debian \
     firmware-linux \
     firmware-linux-free \
     firmware-linux-nonfree \
     firmware-misc-nonfree \
     firmware-amd-graphics \
+    firmware-intel-graphics \
     firmware-iwlwifi \
     firmware-realtek \
     firmware-atheros \
     firmware-sof-signed
 
 # Create live user: veytrix / veytrix (auto-login via GDM)
-useradd -m -s /bin/bash -G sudo veytrix
+useradd -m -s /bin/bash -G sudo,video,render,audio,bluetooth,netdev,plugdev veytrix
 echo "veytrix:veytrix" | chpasswd
 echo "root:veytrix" | chpasswd
 
@@ -122,6 +130,12 @@ cat > /etc/gdm3/daemon.conf <<GDM
 AutomaticLoginEnable=true
 AutomaticLogin=veytrix
 GDM
+
+# Configure Flathub (no Snaps)
+flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+
+# Rebuild initramfs so i915/GPU firmware is included in /live/initrd
+update-initramfs -u -k all || true
 
 # Clean apt caches to keep ISO smaller
 apt-get clean
@@ -242,16 +256,28 @@ mksquashfs "$CHROOT_DIR" "$ISO_DIR/live/filesystem.squashfs" \
     -comp zstd -Xcompression-level 6 -e boot
 
 echo "==> [6/6] Generating bootable ISO with GRUB"
+if [ -d "$REPO_ROOT/iso-build/grub-theme/veytrix-opencore" ]; then
+    mkdir -p "$ISO_DIR/boot/grub/themes/veytrix-opencore"
+    cp -a "$REPO_ROOT/iso-build/grub-theme/veytrix-opencore/." "$ISO_DIR/boot/grub/themes/veytrix-opencore/"
+fi
+
 cat > "$ISO_DIR/boot/grub/grub.cfg" <<'GRUB_EOF'
 set default=0
 set timeout=5
 
-menuentry "Veytrix OS Beta (GNOME Live)" {
+insmod all_video
+insmod gfxterm
+insmod png
+set gfxmode=1920x1080,auto
+terminal_output gfxterm
+set theme=/boot/grub/themes/veytrix-opencore/theme.txt
+
+menuentry "Veytrix OS Beta" --class veytrix {
     linux /live/vmlinuz boot=live components quiet splash
     initrd /live/initrd
 }
 
-menuentry "Veytrix OS Beta (Safe Graphics)" {
+menuentry "Veytrix OS Beta (Safe Graphics)" --class recovery {
     linux /live/vmlinuz boot=live components nomodeset
     initrd /live/initrd
 }
