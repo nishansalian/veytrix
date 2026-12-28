@@ -50,6 +50,21 @@ static char read_proc_state(const char *pid)
     return state;
 }
 
+static void print_bar(const char *label, double percent)
+{
+    int width = 20;
+    int filled = (int)((percent / 100.0) * width + 0.5);
+    int i;
+
+    if (filled < 0) filled = 0;
+    if (filled > width) filled = width;
+
+    printf("%-7s [", label);
+    for (i = 0; i < width; i++)
+        putchar(i < filled ? '#' : '-');
+    printf("] %5.1f%%\n", percent);
+}
+
 static void read_memory(void)
 {
     FILE *file = fopen("/proc/meminfo", "r");
@@ -73,11 +88,11 @@ static void read_memory(void)
     fclose(file);
 
     if (total > 0) {
-        unsigned long used = total - available;
+        unsigned long used = total >= available ? (total - available) : 0;
+        double mem_pct = 100.0 * ((double)used / (double)total);
 
-        printf("Memory: %lu / %lu MB\n",
-               used / 1024,
-               total / 1024);
+        print_bar("Memory", mem_pct);
+        printf("        %lu / %lu MB\n", used / 1024, total / 1024);
     }
 }
 
@@ -106,7 +121,7 @@ int main(void)
     printf("        VEYTOP - PROCESS MONITOR\n");
     printf("========================================\n\n");
 
-    printf("CPU Usage: %.1f%%\n", cpu_usage);
+    print_bar("CPU", cpu_usage);
     read_memory();
 
     printf("\n%-8s %-8s %s\n", "PID", "STATE", "COMMAND");
