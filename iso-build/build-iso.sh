@@ -33,7 +33,7 @@ rm -rf "$WORK_DIR"
 mkdir -p "$CHROOT_DIR" "$ISO_DIR/live" "$ISO_DIR/boot/grub"
 
 echo "==> [2/6] Bootstrapping Debian ($DEBIAN_SUITE) base system"
-debootstrap --arch=amd64 --variant=minbase "$DEBIAN_SUITE" "$CHROOT_DIR" "$DEBIAN_MIRROR"
+debootstrap --arch=amd64 --variant=minbase --components=main,contrib,non-free,non-free-firmware "$DEBIAN_SUITE" "$CHROOT_DIR" "$DEBIAN_MIRROR"
 
 echo "==> [3/6] Mounting virtual filesystems & installing kernel + GNOME"
 mount --bind /dev "$CHROOT_DIR/dev"
@@ -59,15 +59,26 @@ EOF
 chroot "$CHROOT_DIR" /bin/bash -e <<'CHROOT_EOF'
 export DEBIAN_FRONTEND=noninteractive
 
+# Enable full components + trixie-backports for newer kernel & hardware support
+if [ -f /etc/apt/sources.list ]; then
+    sed -i 's/main$/main contrib non-free non-free-firmware/g' /etc/apt/sources.list
+fi
+echo "deb http://deb.debian.org/debian trixie-backports main contrib non-free non-free-firmware" > /etc/apt/sources.list.d/backports.list
+
 apt-get update
+
+# Install newer backports kernel if available, otherwise fall back to suite kernel
+apt-get install -y -t trixie-backports linux-image-amd64 || apt-get install -y linux-image-amd64
+
 apt-get install -y --no-install-recommends \
-    linux-image-amd64 \
     live-boot \
     systemd-sysv \
     network-manager \
     sudo \
     gdm3 \
     gnome-core \
+    gnome-session \
+    xwayland \
     gnome-terminal \
     dbus-x11 \
     locales \
@@ -75,7 +86,30 @@ apt-get install -y --no-install-recommends \
     curl \
     nano \
     plymouth \
-    plymouth-themes
+    plymouth-themes \
+    dconf-cli \
+    libgl1-mesa-dri \
+    mesa-vulkan-drivers \
+    va-driver-all \
+    xserver-xorg \
+    xserver-xorg-video-all \
+    intel-media-va-driver \
+    pipewire \
+    pipewire-pulse \
+    wireplumber \
+    libspa-0.2-bluetooth \
+    bluez \
+    alsa-utils \
+    power-profiles-daemon \
+    firmware-linux \
+    firmware-linux-free \
+    firmware-linux-nonfree \
+    firmware-misc-nonfree \
+    firmware-amd-graphics \
+    firmware-iwlwifi \
+    firmware-realtek \
+    firmware-atheros \
+    firmware-sof-signed
 
 # Create live user: veytrix / veytrix (auto-login via GDM)
 useradd -m -s /bin/bash -G sudo veytrix
@@ -141,6 +175,59 @@ DCONF_PROFILE
 [org/gnome/login-screen]
 logo='/usr/share/pixmaps/veytrix/veytrix-logo.png'
 DCONF_LOGO
+    chroot "$CHROOT_DIR" dconf update || true
+fi
+
+# Remove stock Debian/GNOME wallpapers and install custom Veytrix wallpapers
+if [ -d "$REPO_ROOT/iso-build/assets/wallpapers" ]; then
+    rm -rf "$CHROOT_DIR/usr/share/backgrounds/"* "$CHROOT_DIR/usr/share/gnome-background-properties/"*
+    mkdir -p "$CHROOT_DIR/usr/share/backgrounds/veytrix" "$CHROOT_DIR/usr/share/gnome-background-properties"
+    cp -f "$REPO_ROOT/iso-build/assets/wallpapers/"*.png "$CHROOT_DIR/usr/share/backgrounds/veytrix/"
+
+    cat > "$CHROOT_DIR/usr/share/gnome-background-properties/veytrix-wallpapers.xml" <<'WP_XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE wallpapers SYSTEM "gnome-wp-list.dtd">
+<wallpapers>
+  <wallpaper deleted="false">
+    <name>Veytrix Obsidian</name>
+    <filename>/usr/share/backgrounds/veytrix/veytrix-obsidian.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Veytrix Aurora</name>
+    <filename>/usr/share/backgrounds/veytrix/veytrix-aurora.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Veytrix Horizon</name>
+    <filename>/usr/share/backgrounds/veytrix/veytrix-horizon.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+  <wallpaper deleted="false">
+    <name>Veytrix Glacier</name>
+    <filename>/usr/share/backgrounds/veytrix/veytrix-glacier.png</filename>
+    <options>zoom</options>
+  </wallpaper>
+</wallpapers>
+WP_XML
+
+    mkdir -p "$CHROOT_DIR/etc/dconf/profile" "$CHROOT_DIR/etc/dconf/db/local.d"
+    if [ ! -f "$CHROOT_DIR/etc/dconf/profile/user" ]; then
+        cat > "$CHROOT_DIR/etc/dconf/profile/user" <<'USER_PROFILE'
+user-db:user
+system-db:local
+USER_PROFILE
+    fi
+    cat > "$CHROOT_DIR/etc/dconf/db/local.d/01-veytrix-wallpaper" <<'DCONF_WP'
+[org/gnome/desktop/background]
+picture-uri='file:///usr/share/backgrounds/veytrix/veytrix-horizon.png'
+picture-uri-dark='file:///usr/share/backgrounds/veytrix/veytrix-horizon.png'
+picture-options='zoom'
+
+[org/gnome/desktop/screensaver]
+picture-uri='file:///usr/share/backgrounds/veytrix/veytrix-horizon.png'
+picture-options='zoom'
+DCONF_WP
     chroot "$CHROOT_DIR" dconf update || true
 fi
 
