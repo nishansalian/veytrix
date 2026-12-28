@@ -1,0 +1,7 @@
+[package]
+name = "veywelcome"
+version = "0.1.0"
+edition = "2021"
+description = "Veytrix OS first-boot Welcome & Quick Setup app (written in Rust)"
+
+[dependencies]
