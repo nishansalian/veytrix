@@ -6,15 +6,27 @@ if [ -r /etc/os-release ]; then
     [ -n "$PRETTY_NAME" ] && OS_NAME="$PRETTY_NAME"
 fi
 
-echo "================================"
-echo "        VEYTRIX SYSTEM"
-echo "================================"
+KERNEL="$(uname -r)"
+ARCH="$(uname -m)"
+HOST="$(hostname 2>/dev/null || uname -n)"
+CPU="$(awk -F: '/model name/ {gsub(/^ /,"",$2); print $2; exit}' /proc/cpuinfo)"
+MEM_TOTAL="$(awk '/MemTotal/ {printf "%.0f MB", $2/1024}' /proc/meminfo)"
+MEM_AVAIL="$(awk '/MemAvailable/ {printf "%.0f MB", $2/1024}' /proc/meminfo)"
+UPTIME="$(awk '{
+    s = int($1);
+    h = int(s / 3600);
+    m = int((s % 3600) / 60);
+    if (h > 0) printf "%dh %dm", h, m;
+    else printf "%dm %ds", m, s % 60;
+}' /proc/uptime)"
+
 echo
-echo "OS       : $OS_NAME"
-echo "Kernel   : $(uname -r)"
-echo "Arch     : $(uname -m)"
-echo "CPU      : $(awk -F: '/model name/ {gsub(/^ /,"",$2); print $2; exit}' /proc/cpuinfo)"
-echo "Memory   : $(awk '/MemTotal/ {printf "%.0f MB", $2/1024}' /proc/meminfo)"
-echo "Uptime   : $(awk '{printf "%.0f seconds", $1}' /proc/uptime)"
+printf "  \\   /  \033[1;36m%s\033[0m\n" "$OS_NAME"
+printf "   \\ /   ----------------------------\n"
+printf "    V    Kernel   : %s\n" "$KERNEL"
+printf "   /|\\   Arch     : %s\n" "$ARCH"
+printf "  / | \\  Host     : %s\n" "$HOST"
+printf "         CPU      : %s\n" "$CPU"
+printf "         Memory   : %s free / %s total\n" "$MEM_AVAIL" "$MEM_TOTAL"
+printf "         Uptime   : %s\n" "$UPTIME"
 echo
-echo "================================"
